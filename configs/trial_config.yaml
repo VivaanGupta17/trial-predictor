@@ -1,0 +1,174 @@
+# trial_config.yaml
+# ───────────────────────────────────────────────────────────────────────────────
+# Main configuration file for TrialPredictor.
+# All training, evaluation, and analysis settings are defined here.
+# Override any value using environment variables or Hydra config overrides.
+# ───────────────────────────────────────────────────────────────────────────────
+
+# ─── Data settings ────────────────────────────────────────────────────────────
+data:
+  source: "api"                # "api" (ClinicalTrials.gov) or "aact" (PostgreSQL)
+  phases: ["2", "3"]           # Phase filter for data collection
+  study_type: "Interventional" # Interventional or Observational
+  start_year: 2000
+  end_year: 2023
+  max_trials: null             # null = no limit; set integer for testing
+
+  # AACT PostgreSQL settings (only used if source = "aact")
+  aact:
+    user: null                 # Override with AACT_USER env var
+    password: null             # Override with AACT_PASSWORD env var
+    host: "aact-db.ctti-clinicaltrials.org"
+
+  # DrugBank settings
+  drugbank:
+    xml_path: null             # Path to DrugBank XML download, or null for PubChem fallback
+
+  # Output paths
+  raw_data_path: "data/raw/trials.parquet"
+  compound_features_path: "data/processed/compound_features.parquet"
+  final_features_path: "data/processed/features.parquet"
+  labels_path: "data/processed/labels.parquet"
+
+  # Caching
+  cache_dir: ".cache"
+  requests_per_second: 3.0
+
+# ─── Feature engineering ──────────────────────────────────────────────────────
+features:
+  min_label_confidence: 0.60    # Drop labels with confidence below this
+  include_compound: true
+  include_trial_design: true
+  include_indication: true
+  include_sponsor: true
+  include_temporal: true
+
+  # Temporal split parameters
+  train_cutoff_year: 2018       # Trials before this year → training set
+  test_start_year: 2019         # Trials at/after this year → test set
+  validation_gap_years: 1       # Gap between train end and test start
+
+# ─── Model settings ───────────────────────────────────────────────────────────
+model:
+  type: "xgboost"               # xgboost | lightgbm | catboost | tabnet | neural
+
+  # XGBoost hyperparameters
+  xgboost:
+    n_estimators: 800
+    max_depth: 5
+    learning_rate: 0.05
+    subsample: 0.80
+    colsample_bytree: 0.75
+    reg_alpha: 0.5
+    reg_lambda: 1.5
+    min_child_weight: 3
+    early_stopping_rounds: 50
+    calibration_method: "isotonic"  # isotonic or sigmoid
+    calibration_cv: 5
+
+  # LightGBM hyperparameters
+  lightgbm:
+    n_estimators: 800
+    num_leaves: 63
+    learning_rate: 0.05
+    feature_fraction: 0.75
+    bagging_fraction: 0.80
+    bagging_freq: 5
+    reg_alpha: 0.3
+    reg_lambda: 1.0
+    min_child_samples: 20
+    early_stopping_rounds: 50
+
+  # CatBoost hyperparameters
+  catboost:
+    iterations: 800
+    depth: 6
+    learning_rate: 0.05
+    l2_leaf_reg: 3.0
+
+  # TabNet hyperparameters
+  tabnet:
+    n_d: 64
+    n_a: 64
+    n_steps: 5
+    gamma: 1.5
+    lambda_sparse: 0.0001
+    max_epochs: 200
+    patience: 20
+    batch_size: 1024
+
+  # Neural (ClinicalTrialNet)
+  neural:
+    hidden_dims: [512, 256, 128]
+    dropout_rate: 0.3
+    learning_rate: 0.0003
+    weight_decay: 0.0001
+    batch_size: 256
+    n_epochs: 100
+    patience: 15
+    n_mc_samples: 30          # MC Dropout samples for uncertainty estimation
+
+# ─── Hyperparameter tuning ────────────────────────────────────────────────────
+tuning:
+  enabled: false               # Set to true to run Optuna tuning
+  n_trials: 100
+  timeout_seconds: 3600
+  cv_folds: 5
+  metric: "auroc"              # auroc or auprc
+
+# ─── Survival analysis settings ───────────────────────────────────────────────
+survival:
+  enabled: true
+  model: "deepsurv"           # cox | deepsurv | weibull_aft
+  cox:
+    penalizer: 0.1
+    l1_ratio: 0.0
+  deepsurv:
+    hidden_dims: [256, 128, 64]
+    dropout: 0.3
+    lr: 0.001
+    n_epochs: 100
+    batch_size: 512
+    patience: 15
+
+# ─── Evaluation settings ──────────────────────────────────────────────────────
+evaluation:
+  output_dir: "outputs/evaluation"
+  decision_threshold: 0.5
+  calibration_bins: 10
+  generate_plots: true
+  save_predictions: true
+
+# ─── Portfolio simulation ─────────────────────────────────────────────────────
+portfolio:
+  enabled: true
+  portfolio_size: 20
+  discount_rate: 0.10          # cost of capital (10%)
+  n_bootstrap: 1000
+  random_seed: 42
+  sensitivity_analysis: true   # Run AUROC sensitivity analysis
+  output_dir: "outputs/portfolio"
+
+# ─── Analysis settings ────────────────────────────────────────────────────────
+analysis:
+  failure_analysis:
+    enabled: true
+    n_clusters: 8              # NLP failure reason clusters
+    output_dir: "outputs/failure_analysis"
+  indication_profiler:
+    enabled: true
+    min_trials_per_ta: 30
+    output_dir: "outputs/indication_analysis"
+  output_dir: "outputs/analysis"
+
+# ─── Paths ─────────────────────────────────────────────────────────────────────
+paths:
+  model_dir: "models"
+  output_dir: "outputs"
+  log_dir: "logs"
+
+# ─── Logging ──────────────────────────────────────────────────────────────────
+logging:
+  level: "INFO"
+  format: "{time:YYYY-MM-DD HH:mm:ss} | {level} | {message}"
+  log_file: "logs/trial_predictor.log"
