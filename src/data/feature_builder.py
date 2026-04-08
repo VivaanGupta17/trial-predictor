@@ -619,3 +619,5 @@ def temporal_train_test_split(
         f"| Test success rate: {y_test.mean():.3f}"
     )
     return X_train, X_test, y_train, y_test
+
+TEMPORAL_SPLIT_YEAR = 2019  # train <= 2018, test >= 2019
