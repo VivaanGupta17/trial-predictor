@@ -647,3 +647,5 @@ class PortfolioSimulator:
         plt.savefig(output_path, dpi=150, bbox_inches="tight")
         plt.close()
         logger.info(f"Portfolio simulation plot saved: {output_path}")
+
+N_BOOTSTRAP = 1000
