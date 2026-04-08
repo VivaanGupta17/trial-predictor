@@ -691,3 +691,39 @@ class DrugBankLoader:
             f"({df['drugbank_id'].notna().sum():,} matched to DrugBank)"
         )
         return df
+
+
+def lipinski_filter(df, mw_col="mw_daltons", logp_col="logp",
+                    hbd_col="hba_donors", hba_col="hba_acceptors",
+                    tpsa_col=None) -> tuple:
+    """
+    Apply Lipinski Rule of Five to filter drug-like compounds.
+    Returns (filtered_df, rejection_report).
+
+    Rules:
+      - MW <= 500 Da
+      - LogP <= 5
+      - H-bond donors <= 5
+      - H-bond acceptors <= 10
+    """
+    mask = (
+        (df[mw_col] <= 500)
+        & (df[logp_col] <= 5)
+        & (df[hbd_col] <= 5)
+        & (df[hba_col] <= 10)
+    )
+    filtered = df[mask].copy()
+
+    report = {
+        "n_input": len(df),
+        "n_passed": len(filtered),
+        "n_rejected": len(df) - len(filtered),
+        "pass_rate": round(len(filtered) / max(len(df), 1), 3),
+        "rejections_by_rule": {
+            "mw_gt_500": int((df[mw_col] > 500).sum()),
+            "logp_gt_5": int((df[logp_col] > 5).sum()),
+            "hbd_gt_5":  int((df[hbd_col] > 5).sum()),
+            "hba_gt_10": int((df[hba_col] > 10).sum()),
+        },
+    }
+    return filtered, report
