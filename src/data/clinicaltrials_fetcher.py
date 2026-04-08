@@ -774,3 +774,33 @@ class ClinicalTrialsFetcher:
             ],
             is_fda_regulated=oversight.get("isFdaRegulatedDrug", False),
         )
+
+
+import hashlib
+import json
+from pathlib import Path
+
+
+CACHE_DIR = Path(".ct_api_cache")
+
+
+def _cache_key(nct_id: str) -> str:
+    return hashlib.md5(nct_id.encode()).hexdigest()
+
+
+def save_to_cache(nct_id: str, data: dict, cache_dir: Path = CACHE_DIR) -> None:
+    """Persist a ClinicalTrials API response to disk."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    fpath = cache_dir / f"{_cache_key(nct_id)}.json"
+    with open(fpath, "w") as f:
+        json.dump({"nct_id": nct_id, "data": data}, f)
+
+
+def load_from_cache(nct_id: str, cache_dir: Path = CACHE_DIR) -> dict | None:
+    """Return cached response or None if not found."""
+    fpath = cache_dir / f"{_cache_key(nct_id)}.json"
+    if fpath.exists():
+        with open(fpath) as f:
+            payload = json.load(f)
+        return payload.get("data")
+    return None
