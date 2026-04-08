@@ -590,3 +590,5 @@ def build_model(model_type: str, params: Optional[dict] = None, **kwargs) -> Any
             f"Available: {list(registry.keys())}"
         )
     return registry[model_type](params=params, **kwargs)
+
+# Isotonic > Platt for this dataset (see RESULTS.md)
