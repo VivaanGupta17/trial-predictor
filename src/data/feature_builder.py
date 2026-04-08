@@ -621,3 +621,37 @@ def temporal_train_test_split(
     return X_train, X_test, y_train, y_test
 
 TEMPORAL_SPLIT_YEAR = 2019  # train <= 2018, test >= 2019
+
+
+MOA_UNKNOWN_LABEL = "unknown_moa"
+
+
+def handle_missing_mechanism_of_action(df, moa_col: str = "mechanism_of_action") -> tuple:
+    """
+    Gracefully fill missing mechanism of action (MoA) fields.
+
+    Strategy:
+      1. If drug class is known, impute from most common MoA in that class.
+      2. Otherwise, assign 'unknown_moa' placeholder category.
+      3. Add a boolean indicator feature 'moa_imputed' for downstream models.
+    """
+    out = df.copy()
+    missing_mask = out[moa_col].isna() | (out[moa_col] == "")
+
+    if "drug_class" in out.columns:
+        # class-level mode imputation
+        class_mode = (
+            out[~missing_mask]
+            .groupby("drug_class")[moa_col]
+            .agg(lambda x: x.mode().iloc[0] if len(x.mode()) > 0 else MOA_UNKNOWN_LABEL)
+        )
+        for cls, mode_val in class_mode.items():
+            class_mask = missing_mask & (out["drug_class"] == cls)
+            out.loc[class_mask, moa_col] = mode_val
+
+    # fill remaining with placeholder
+    still_missing = out[moa_col].isna() | (out[moa_col] == "")
+    out.loc[still_missing, moa_col] = MOA_UNKNOWN_LABEL
+    out["moa_imputed"] = missing_mask.astype(int)
+
+    return out, int(missing_mask.sum())
